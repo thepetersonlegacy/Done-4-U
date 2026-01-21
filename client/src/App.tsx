@@ -12,11 +12,13 @@ import PurchaseSuccess from "@/pages/PurchaseSuccess";
 import FunnelOffer from "@/pages/FunnelOffer";
 import Admin from "@/pages/Admin";
 import Dashboard from "@/pages/Dashboard";
+import Auth from "@/pages/Auth";
 
 function Router() {
   return (
     <Switch>
       <Route path="/" component={Home} />
+      <Route path="/auth" component={Auth} />
       <Route path="/library" component={Library} />
       <Route path="/product/:id" component={ProductDetail} />
       <Route path="/checkout" component={Checkout} />

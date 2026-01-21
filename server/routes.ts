@@ -1,7 +1,7 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { setupAuth, isAuthenticated } from "./replitAuth";
+import { setupAuth, isAuthenticated } from "./auth";
 import Stripe from "stripe";
 import { insertProductSchema, insertFunnelSchema, insertFunnelStepSchema, insertOrderBumpSchema, insertSubscriberSchema, insertEmailLogSchema } from "@shared/schema";
 
@@ -12,7 +12,7 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 
 async function isAdmin(req: any, res: Response, next: NextFunction) {
   try {
-    const userId = req.user?.claims?.sub;
+    const userId = req.session?.userId;
     if (!userId) {
       return res.status(401).json({ error: "Unauthorized" });
     }
@@ -31,9 +31,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Auth routes
   app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.session.userId;
       const user = await storage.getUser(userId);
-      res.json(user);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      // Return user without password
+      const { password, ...userWithoutPassword } = user;
+      res.json(userWithoutPassword);
     } catch (error) {
       console.error("Error fetching user:", error);
       res.status(500).json({ message: "Failed to fetch user" });
@@ -140,7 +145,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         currency: "usd",
         metadata: {
           productId: product.id,
-          userId: req.user.claims.sub,
+          userId: req.session.userId,
         },
       });
       
@@ -174,7 +179,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Product not found" });
       }
       
-      const userId = req.user.claims.sub;
+      const userId = req.session.userId;
       
       // Check if purchase already exists (idempotency)
       const existingPurchases = await storage.getUserPurchases(userId);
@@ -237,7 +242,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/purchases/:id", isAuthenticated, async (req: any, res) => {
     try {
       const { id } = req.params;
-      const userId = req.user.claims.sub;
+      const userId = req.session.userId;
       
       const purchaseWithChildren = await storage.getPurchaseWithChildren(id);
       
@@ -274,7 +279,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/purchases", isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.session.userId;
       const purchases = await storage.getUserPurchases(userId);
       res.json(purchases);
     } catch (error: any) {
@@ -287,7 +292,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/user/purchases", isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.session.userId;
       const purchases = await storage.getUserPurchases(userId);
       
       const purchasesWithProducts = await Promise.all(
@@ -307,7 +312,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/user/purchases/:purchaseId/download", isAuthenticated, async (req: any, res) => {
     try {
       const { purchaseId } = req.params;
-      const userId = req.user.claims.sub;
+      const userId = req.session.userId;
       
       const purchase = await storage.getPurchase(purchaseId);
       
@@ -341,7 +346,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/user/downloads", isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.session.userId;
       const downloads = await storage.getUserDownloads(userId);
       res.json(downloads);
     } catch (error: any) {
@@ -355,7 +360,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/downloads/:productId", isAuthenticated, async (req: any, res) => {
     try {
       const { productId } = req.params;
-      const userId = req.user.claims.sub;
+      const userId = req.session.userId;
       
       const product = await storage.getProduct(productId);
       
@@ -437,7 +442,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         currency: "usd",
         metadata: {
           productId: product.id,
-          userId: req.user.claims.sub,
+          userId: req.session.userId,
           includeOrderBump: includeOrderBump ? "true" : "false",
           orderBumpId: orderBump?.id || "",
         },
@@ -460,7 +465,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/funnel/start", isAuthenticated, async (req: any, res) => {
     try {
       const { purchaseId, productId } = req.body;
-      const userId = req.user.claims.sub;
+      const userId = req.session.userId;
       
       if (!purchaseId || !productId) {
         return res.status(400).json({ error: "purchaseId and productId are required" });
@@ -512,7 +517,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/funnel/session/:sessionId/next", isAuthenticated, async (req: any, res) => {
     try {
       const { sessionId } = req.params;
-      const userId = req.user.claims.sub;
+      const userId = req.session.userId;
       
       const session = await storage.getFunnelSession(sessionId);
       
@@ -551,7 +556,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { sessionId } = req.params;
       const { stepId, accepted } = req.body;
-      const userId = req.user.claims.sub;
+      const userId = req.session.userId;
       
       if (stepId === undefined || accepted === undefined) {
         return res.status(400).json({ error: "stepId and accepted are required" });
@@ -660,7 +665,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { sessionId } = req.params;
       const { stepId, paymentIntentId } = req.body;
-      const userId = req.user.claims.sub;
+      const userId = req.session.userId;
       
       if (!stepId || !paymentIntentId) {
         return res.status(400).json({ error: "stepId and paymentIntentId are required" });

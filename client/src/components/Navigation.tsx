@@ -1,13 +1,32 @@
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Menu, X, LogOut, User } from "lucide-react";
 import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 export function Navigation() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { user, isAuthenticated, isLoading } = useAuth();
+  const [, setLocation] = useLocation();
+  const queryClient = useQueryClient();
+
+  const logoutMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/auth/logout", { method: "POST" });
+      if (!res.ok) throw new Error("Logout failed");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      setLocation("/");
+    },
+  });
+
+  const handleLogout = () => {
+    logoutMutation.mutate();
+  };
 
   return (
     <nav className="fixed top-0 left-0 right-0 z-50 backdrop-blur-lg bg-background/80 border-b">
@@ -42,7 +61,7 @@ export function Navigation() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => window.location.href = "/api/logout"}
+                    onClick={handleLogout}
                     data-testid="button-logout"
                   >
                     <LogOut className="h-4 w-4 mr-2" />
@@ -53,7 +72,7 @@ export function Navigation() {
             ) : (
               <Button
                 variant="default"
-                onClick={() => window.location.href = "/api/login"}
+                onClick={() => setLocation("/auth")}
                 data-testid="button-login"
               >
                 Log In
@@ -89,7 +108,7 @@ export function Navigation() {
                 <Button
                   variant="outline"
                   className="w-full"
-                  onClick={() => window.location.href = "/api/logout"}
+                  onClick={handleLogout}
                   data-testid="button-mobile-logout"
                 >
                   <LogOut className="h-4 w-4 mr-2" />
@@ -100,7 +119,7 @@ export function Navigation() {
               <Button
                 variant="default"
                 className="w-full"
-                onClick={() => window.location.href = "/api/login"}
+                onClick={() => setLocation("/auth")}
                 data-testid="button-mobile-login"
               >
                 Log In
@@ -112,3 +131,5 @@ export function Navigation() {
     </nav>
   );
 }
+
+export default Navigation;
